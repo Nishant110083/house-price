@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bengaluru House Predictor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0e0f11;
+    --surface: #16181c;
+    --surface2: #1e2126;
+    --border: rgba(255,255,255,0.08);
+    --accent: #d4a853;
+    --accent-dim: rgba(212,168,83,0.12);
+    --accent-glow: rgba(212,168,83,0.25);
+    --text: #e8e6e0;
+    --muted: #7a7870;
+    --success: #4caf85;
+    --error: #e05c5c;
+    --font-serif: 'DM Serif Display', Georgia, serif;
+    --font-sans: 'DM Sans', system-ui, sans-serif;
+    --radius: 14px;
+    --transition: 0.22s cubic-bezier(0.4,0,0.2,1);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* grain overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0;
+  }
+
+  .wrap { width: 100%; max-width: 680px; padding: 0 20px 80px; position: relative; z-index: 1; }
+
+  /* ── Header ── */
+  header { padding: 64px 0 48px; text-align: center; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--accent-dim); border: 1px solid rgba(212,168,83,0.3);
+    border-radius: 100px; padding: 4px 14px;
+    font-size: 12px; font-weight: 500; color: var(--accent);
+    letter-spacing: 0.06em; text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+  .badge::before { content: ''; width: 6px; height: 6px; background: var(--success); border-radius: 50%; animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  h1 {
+    font-family: var(--font-serif); font-size: clamp(2.4rem, 6vw, 3.6rem);
+    font-weight: 400; line-height: 1.1; color: var(--text);
+    margin-bottom: 12px;
+  }
+  h1 em { font-style: italic; color: var(--accent); }
+  .tagline { color: var(--muted); font-size: 15px; font-weight: 300; }
+
+  /* ── Model stats strip ── */
+  .stats-strip {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
+    background: var(--border); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden; margin-bottom: 32px;
+  }
+  .stat {
+    background: var(--surface); padding: 16px 20px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .stat-val { font-family: var(--font-serif); font-size: 1.5rem; color: var(--accent); }
+  .stat-lbl { font-size: 12px; color: var(--muted); }
+
+  /* ── Card ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+  }
+
+  /* ── Form grid ── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .full { grid-column: 1 / -1; }
+
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; }
+
+  select, input[type="number"] {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    padding: 12px 14px;
+    width: 100%;
+    outline: none;
+    transition: border-color var(--transition), box-shadow var(--transition);
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%237a7870' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; }
+  select:focus, input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+  select option { background: var(--surface2); }
+
+  /* ── Predict button ── */
+  .btn-predict {
+    width: 100%; padding: 16px;
+    background: var(--accent);
+    color: #0e0f11;
+    border: none; border-radius: 10px;
+    font-family: var(--font-sans); font-size: 15px; font-weight: 500;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: transform var(--transition), box-shadow var(--transition), opacity var(--transition);
+    position: relative; overflow: hidden;
+  }
+  .btn-predict:hover { transform: translateY(-1px); box-shadow: 0 6px 24px var(--accent-glow); }
+  .btn-predict:active { transform: translateY(0); }
+  .btn-predict:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn-predict .spinner {
+    display: none; width: 18px; height: 18px;
+    border: 2px solid rgba(0,0,0,0.3); border-top-color: #0e0f11;
+    border-radius: 50%; animation: spin 0.7s linear infinite;
+    position: absolute; right: 20px; top: 50%; transform: translateY(-50%);
+  }
+  @keyframes spin { to { transform: translateY(-50%) rotate(360deg); } }
+  .btn-predict.loading .spinner { display: block; }
+
+  /* ── Result ── */
+  .result {
+    margin-top: 24px; border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+    transform: translateY(10px); opacity: 0;
+    transition: transform 0.4s cubic-bezier(0.4,0,0.2,1), opacity 0.4s;
+  }
+  .result.show { transform: translateY(0); opacity: 1; }
+  .result-header {
+    background: linear-gradient(135deg, rgba(212,168,83,0.15), rgba(212,168,83,0.04));
+    border-bottom: 1px solid var(--border);
+    padding: 24px 28px;
+    display: flex; align-items: baseline; gap: 8px;
+  }
+  .price-main { font-family: var(--font-serif); font-size: 3rem; color: var(--accent); line-height: 1; }
+  .price-unit { font-size: 14px; color: var(--muted); }
+  .result-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 1px; background: var(--border);
+  }
+  .result-cell { background: var(--surface); padding: 16px 20px; }
+  .result-cell-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+  .result-cell-val { font-size: 15px; font-weight: 500; color: var(--text); }
+
+  /* ── Error ── */
+  .error-msg {
+    margin-top: 16px; padding: 14px 18px;
+    background: rgba(224,92,92,0.1); border: 1px solid rgba(224,92,92,0.3);
+    border-radius: 8px; color: var(--error); font-size: 14px;
+    display: none;
+  }
+  .error-msg.show { display: block; }
+
+  /* ── Footer ── */
+  footer {
+    margin-top: 48px; text-align: center;
+    font-size: 12px; color: var(--muted); line-height: 2;
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+
+  @media (max-width: 520px) {
+    .grid-2 { grid-template-columns: 1fr; }
+    .result-grid { grid-template-columns: 1fr 1fr; }
+    .stats-strip { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge">Live Model</div>
+    <h1>Bengaluru<br/><em>House Prices</em></h1>
+    <p class="tagline">ML-powered estimates for 200+ neighbourhoods</p>
+  </header>
+
+  <div class="stats-strip" id="statsStrip">
+    <div class="stat"><span class="stat-val" id="statR2">—</span><span class="stat-lbl">Model R²</span></div>
+    <div class="stat"><span class="stat-val" id="statRows">10k+</span><span class="stat-lbl">Training listings</span></div>
+    <div class="stat"><span class="stat-val" id="statLocs">—</span><span class="stat-lbl">Locations</span></div>
+  </div>
+
+  <div class="card">
+    <div class="grid-2">
+      <div class="field full">
+        <label for="location">Location</label>
+        <select id="location"><option value="">Loading locations…</option></select>
+      </div>
+      <div class="field">
+        <label for="sqft">Area (sq ft)</label>
+        <input type="number" id="sqft" placeholder="e.g. 1200" min="150" max="30000" step="50"/>
+      </div>
+      <div class="field">
+        <label for="bhk">BHK</label>
+        <select id="bhk"></select>
+      </div>
+      <div class="field">
+        <label for="bath">Bathrooms</label>
+        <select id="bath"></select>
+      </div>
+      <div class="field">
+        <label for="balcony">Balconies</label>
+        <select id="balcony"></select>
+      </div>
+    </div>
+
+    <button class="btn-predict" id="predictBtn" onclick="predict()">
+      Estimate Price
+      <span class="spinner"></span>
+    </button>
+
+    <div class="error-msg" id="errorMsg"></div>
+
+    <div class="result" id="result">
+      <div class="result-header">
+        <span class="price-main" id="priceLakhs">—</span>
+        <span class="price-unit">Lakhs (₹)</span>
+      </div>
+      <div class="result-grid">
+        <div class="result-cell">
+          <div class="result-cell-lbl">In Crores</div>
+          <div class="result-cell-val" id="priceCrores">—</div>
+        </div>
+        <div class="result-cell">
+          <div class="result-cell-lbl">Price / sq ft</div>
+          <div class="result-cell-val" id="pricePerSqft">—</div>
+        </div>
+        <div class="result-cell">
+          <div class="result-cell-lbl">Model R²</div>
+          <div class="result-cell-val" id="resultR2">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Built with FastAPI · scikit-learn · Docker · Hugging Face Spaces<br/>
+    Model trained on Bengaluru housing data · <a href="/api/model-info" target="_blank">Model Info</a> · <a href="/docs" target="_blank">API Docs</a>
+  </footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+async function loadOptions() {
+  try {
+    const [opts, info] = await Promise.all([
+      fetch('/api/options').then(r => r.json()),
+      fetch('/api/model-info').then(r => r.json()),
+    ]);
+
+    // Locations
+    const sel = $('location');
+    sel.innerHTML = '<option value="">Select a location…</option>' +
+      opts.locations.map(l => `<option value="${l}">${l}</option>`).join('');
+
+    // BHK
+    const bhk = $('bhk');
+    bhk.innerHTML = opts.bhk_values.map(v => `<option value="${v}">${v} BHK</option>`).join('');
+
+    // Bath
+    const bath = $('bath');
+    bath.innerHTML = opts.bath_values.map(v => `<option value="${v}">${v}</option>`).join('');
+    bath.value = '2';
+
+    // Balcony
+    const bal = $('balcony');
+    bal.innerHTML = opts.balcony_values.map(v => `<option value="${v}">${v}</option>`).join('');
+    bal.value = '1';
+
+    // Stats strip
+    $('statR2').textContent = info.cv_r2_mean.toFixed(2);
+    $('statRows').textContent = (info.n_train_rows / 1000).toFixed(1) + 'k';
+    $('statLocs').textContent = opts.locations.length;
+
+  } catch(e) {
+    console.error('Failed to load options', e);
+  }
+}
+
+async function predict() {
+  const loc   = $('location').value;
+  const sqft  = parseFloat($('sqft').value);
+  const bhk   = parseInt($('bhk').value);
+  const bath  = parseInt($('bath').value);
+  const bal   = parseInt($('balcony').value);
+  const errEl = $('errorMsg');
+
+  errEl.classList.remove('show');
+  $('result').classList.remove('show');
+
+  if (!loc) { showError('Please select a location.'); return; }
+  if (!sqft || sqft < 150) { showError('Enter a valid area (min 150 sq ft).'); return; }
+
+  const btn = $('predictBtn');
+  btn.disabled = true;
+  btn.classList.add('loading');
+
+  try {
+    const res = await fetch('/api/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ location: loc, total_sqft: sqft, bhk, bath, balcony: bal }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail?.[0]?.msg || err.detail || 'Prediction failed.');
+    }
+
+    const data = await res.json();
+    $('priceLakhs').textContent = '₹' + data.predicted_price_lakhs.toFixed(2);
+    $('priceCrores').textContent = '₹' + data.predicted_price_crores.toFixed(4) + ' Cr';
+    $('pricePerSqft').textContent = '₹' + data.price_per_sqft.toLocaleString('en-IN') + '/sqft';
+    $('resultR2').textContent = data.model_r2.toFixed(2);
+
+    setTimeout(() => $('result').classList.add('show'), 10);
+
+  } catch(e) {
+    showError(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('loading');
+  }
+}
+
+function showError(msg) {
+  const el = $('errorMsg');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+
+// Enter key support
+document.addEventListener('keydown', e => { if (e.key === 'Enter') predict(); });
+
+loadOptions();
+</script>
+</body>
+</html>
